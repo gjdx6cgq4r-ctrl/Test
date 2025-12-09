@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>ApiGest - Gestion Apicole Complète</title>
+
+    <!-- PWA / Mobile Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ApiGest">
+    <meta name="format-detection" content="telephone=no">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              honey: {
+                50: '#fffbf0',
+                100: '#fff4c6',
+                200: '#ffe688',
+                300: '#ffd24a',
+                400: '#ffbf1a',
+                500: '#f9a000',
+                600: '#dd7b00',
+                700: '#b05404',
+                800: '#8d400b',
+                900: '#75340d',
+              }
+            },
+            animation: {
+                'bounce-short': 'bounce 1s infinite 2',
+                'pulse-short': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 2'
+            }
+          }
+        }
+      }
+    </script>
+
+    <!-- React & Babel for in-browser compilation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Import Map for Modules -->
+    <script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.2.0",
+    "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+    "lucide-react": "https://esm.sh/lucide-react@0.330.0",
+    "@google/genai": "https://esm.sh/@google/genai@0.1.1",
+    "jspdf": "https://esm.sh/jspdf@2.5.1",
+    "jspdf-autotable": "https://esm.sh/jspdf-autotable@3.8.2",
+    "react/": "https://aistudiocdn.com/react@^19.2.1/",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.1/"
+  }
+}
+</script>
+
+    <style>
+        /* Custom scrollbar hiding */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom); }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 select-none">
+    <div id="root"></div>
+
+    <!-- MAIN APPLICATION LOGIC -->
+    <script type="text/babel" data-type="module" data-presets="typescript,react">
+        import React, { useState, useEffect, useMemo, useRef } from 'react';
+        import ReactDOM from 'react-dom/client';
+        import { 
+            BookOpen, Droplets, LayoutDashboard, Settings, Bug, Upload, Download, FileText,
+            MapPin, Plus, Trash2, List, Save, BookOpenText, Wallet, TrendingUp, TrendingDown, 
+            PackageCheck, AlertTriangle, X, Layers, Calendar, Users, ChevronDown, ChevronRight, 
+            ShoppingCart, Archive, Package, CreditCard, Banknote, ImagePlus, History, 
+            Edit2, Check, Search, Gift, Landmark, Copy, ArrowDown, ArrowUp, ArrowUpDown, 
+            Calculator, Coins, Syringe, Truck, Utensils, MoreHorizontal, Clock, Tag,
+            Phone, Mail, Medal, PlusCircle, Store, Loader2, Send
+        } from 'lucide-react';
+        import { jsPDF } from "jspdf";
+        import autoTable from "jspdf-autotable";
+        import { GoogleGenAI } from "@google/genai";
+
+        // --- CONFIGURATION ---
+        // METTEZ VOTRE CLE API GEMINI ICI SI VOUS VOULEZ L'ASSISTANT
+        window.process = { env: { API_KEY: '' } };
+
+        // ------------------------------------------------------------------
+        // 1. TYPES & CONSTANTS
+        // ------------------------------------------------------------------
+        
+        const MovementType = {
+            TRANSHUMANCE: "Transhumance",
+            ACHAT: "Achat",
+            VENTE: "Vente",
+            DIVISION: "Division",
+            REUNION: "Réunion",
+            MORT: "Mortalité"
+        };
+
+        const LEGAL_STATUSES = ['Micro BA', 'Réel Simplifié', 'Particulier / Familial', 'Association', 'Société (EARL/GAEC)'];
+
+        // ------------------------------------------------------------------
+        // 2. STORAGE SERVICE
+        // ------------------------------------------------------------------
+
+        const STORAGE_KEYS = {
+            PROFILE: 'apigest_profile_v2',
+            APIARIES: 'apigest_apiaries_v2',
+            HIVES: 'apigest_hives_v2', 
+            MOVEMENTS: 'apigest_movements_v2',
+            INTERVENTIONS: 'apigest_interventions_v2',
+            FEEDINGS: 'apigest_feedings_v2',
+            HARVESTS: 'apigest_harvests_v2',
+            PACKAGING: 'apigest_packaging_v2',
+            SALES: 'apigest_sales_v2',
+            PRODUCTS: 'apigest_products_v2',
+            HONEY_TYPES: 'apigest_honey_types_v2',
+            FOOD_TYPES: 'apigest_food_types_v2',
+            EXPENSES: 'apigest_expenses_v2',
+            CLIENTS: 'apigest_clients_v2',
+            COST_CONFIG: 'apigest_cost_config_v2',
+        };
+
+        // --- DATA FICTIVE (DEMO) ---
+        const SAMPLE_PROFILE = { 
+            companyName: 'Le Rucher des Saveurs', 
+            napi: 'A1234567', 
+            siret: '80012345600019',
+            address: '12 Chemin des Abeilles, 49000 Angers',
+            status: 'Micro BA',
+            creationDate: '2020-01-15',
+            vetName: 'Dr. Vétérinaire', 
+            vetAddress: 'Clinique Vet, Angers' 
+        };
+
+        const SAMPLE_COST_CONFIG = {
+            jar250: 0.30, jar500: 0.45, jar1kg: 0.60, lid: 0.15,
+            label250: 0.10, label500: 0.10, label1kg: 0.12,
+            feedingYearly: 300, treatmentYearly: 150
+        };
+
+        const SAMPLE_APIARIES = [
+            { id: 'api_1', name: 'Rucher du Château', location: 'Parc du Château' },
+            { id: 'api_2', name: 'Rucher Forêt', location: 'Forêt de Juigné' }
+        ];
+
+        const SAMPLE_HIVES = [
+            { id: 'h_1', name: 'Ruche 01', apiaryId: 'api_1' },
+            { id: 'h_2', name: 'Ruche 02', apiaryId: 'api_1' },
+            { id: 'h_3', name: 'Ruche 03', apiaryId: 'api_1' },
+            { id: 'h_4', name: 'Ruche 04', apiaryId: 'api_1' },
+            { id: 'h_5', name: 'Ruche 05', apiaryId: 'api_1' },
+            { id: 'h_6', name: 'Ruche F1', apiaryId: 'api_2' },
+            { id: 'h_7', name: 'Ruche F2', apiaryId: 'api_2' },
+            { id: 'h_8', name: 'Ruche F3', apiaryId: 'api_2' }
+        ];
+
+        const SAMPLE_MOVEMENTS = [
+            { id: 'mov_1', date: '2024-03-15', type: 'Transhumance', description: 'Déplacement sur Colza', originApiaryId: 'api_1', destinationApiaryId: 'api_2', quantity: 3 }
+        ];
+
+        const SAMPLE_INTERVENTIONS = [
+            { id: 'int_1', date: '2024-08-20', drugName: 'Apivar', batchNumber: 'L8833', quantity: '2 lanières', posology: 'Traitement fin de saison', apiaryId: 'api_1', hiveId: '' },
+            { id: 'int_2', date: '2024-12-15', drugName: 'Acide Oxalique', batchNumber: 'AO-22', quantity: '30ml', posology: 'Dégouttement hors couvain', apiaryId: 'api_2', hiveId: '' }
+        ];
+
+        const SAMPLE_FEEDINGS = [
+            { id: 'feed_1', date: '2024-02-10', foodType: 'Candi', quantity: '1 pain 2.5kg', apiaryId: 'api_1', hiveId: '' },
+            { id: 'feed_2', date: '2024-09-01', foodType: 'Sirop 50/50', quantity: '3 Litres', apiaryId: 'api_2', hiveId: '' }
+        ];
+
+        const SAMPLE_HARVESTS = [
+            { id: 'har_1', date: '2024-05-20', apiaryId: 'api_2', honeyType: 'Printemps', quantityKg: 45, batchId: 'VRAC-2024-001' },
+            { id: 'har_2', date: '2024-07-15', apiaryId: 'api_1', honeyType: 'Toutes fleurs', quantityKg: 80, batchId: 'VRAC-2024-002' }
+        ];
+
+        const SAMPLE_PACKAGING = [
+            { id: 'pkg_1', date: '2024-06-01', harvestBatchIds: ['har_1'], quantityPots: 80, potSize: '500g', finalBatchNumber: '2024-PRI', ddm: '2026-06-01', honeyType: 'Printemps' },
+            { id: 'pkg_2', date: '2024-08-01', harvestBatchIds: ['har_2'], quantityPots: 70, potSize: '1kg', finalBatchNumber: '2024-ETF', ddm: '2026-08-01', honeyType: 'Toutes fleurs' }
+        ];
+
+        const SAMPLE_PRODUCTS = [
+            { id: 'prod_1', name: 'Miel de Printemps Crémeux', potSize: '500g', price: 7.50, currentBatchId: 'pkg_1' },
+            { id: 'prod_2', name: 'Miel Toutes Fleurs', potSize: '1kg', price: 14.00, currentBatchId: 'pkg_2' }
+        ];
+
+        const SAMPLE_CLIENTS = [
+            { id: 'cli_1', name: 'Mme Durand', phone: '0601020304', email: 'durand@email.com', address: 'Angers' },
+            { id: 'cli_2', name: 'Épicerie Du Coin', phone: '0241000000', address: 'Place du village' }
+        ];
+
+        const SAMPLE_SALES = [
+            { id: 'sale_1', date: '2024-06-15', finalBatchNumber: '2024-PRI', quantitySold: 2, buyerType: 'DIRECT', buyerName: 'Mme Durand', clientId: 'cli_1', paymentMethod: 'ESPECES', totalPrice: 15.00, productName: 'Miel de Printemps Crémeux', format: '500g' },
+            { id: 'sale_2', date: '2024-09-10', finalBatchNumber: '2024-ETF', quantitySold: 10, buyerType: 'WHOLESALE', buyerName: 'Épicerie Du Coin', clientId: 'cli_2', paymentMethod: 'VIREMENT', totalPrice: 140.00, productName: 'Miel Toutes Fleurs', format: '1kg' }
+        ];
+
+        const SAMPLE_EXPENSES = [
+            { id: 'exp_1', date: '2024-01-10', store: 'Icko', description: 'Cire Gauffrée', category: 'MATERIEL', amount: 150.00 },
+            { id: 'exp_2', date: '2024-03-05', store: 'Pharmacie', description: 'Acide Formique', category: 'SOIN', amount: 45.50 },
+            { id: 'exp_3', date: '2024-05-15', store: 'Verrerie de l\'Ouest', description: 'Pots 500g + Couvercles', category: 'CONDITIONNEMENT', amount: 200.00 }
+        ];
+
+        const generateId = () => 'id_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
+
+        const getLocal = (key, defaultVal) => {
+            const stored = localStorage.getItem(key);
+            try { return stored ? JSON.parse(stored) : defaultVal; } 
+            catch (e) { return defaultVal; }
+        };
+
+        const setLocal = (key, value) => {
+            try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { console.error(e); }
+        };
+
+        // GENERIC LIST MANAGER FACTORY
+        const createListManager = (key, defaultList = []) => ({
+            getAll: () => getLocal(key, defaultList),
+            add: (item) => {
+                const list = getLocal(key, defaultList);
+                list.push(item);
+                setLocal(key, list);
+            },
+            update: (item) => {
+                const list = getLocal(key, defaultList);
+                const index = list.findIndex(i => i.id === item.id);
+                if (index !== -1) { list[index] = item; setLocal(key, list); }
+            },
+            delete: (id) => {
+                const list = getLocal(key, defaultList).filter(i => i.id !== id);
+                setLocal(key, list);
+            }
+        });
+
+        // SINGLETON STORAGE OBJECT
+        const Storage = {
+            generateId,
+            getProfile: () => getLocal(STORAGE_KEYS.PROFILE, SAMPLE_PROFILE),
+            saveProfile: (p) => setLocal(STORAGE_KEYS.PROFILE, p),
+            
+            getHoneyTypes: () => getLocal(STORAGE_KEYS.HONEY_TYPES, ['Toutes fleurs', 'Acacia', 'Châtaignier', 'Printemps', 'Été', 'Forêt', 'Lavande', 'Sapin']),
+            saveHoneyTypes: (t) => setLocal(STORAGE_KEYS.HONEY_TYPES, t),
+
+            getFoodTypes: () => getLocal(STORAGE_KEYS.FOOD_TYPES, ['Sirop 50/50', 'Sirop 70/30', 'Sirop de stimulation', 'Candi', 'Candi Protéiné', 'Sucre']),
+            saveFoodTypes: (t) => setLocal(STORAGE_KEYS.FOOD_TYPES, t),
+
+            getCostConfig: () => getLocal(STORAGE_KEYS.COST_CONFIG, SAMPLE_COST_CONFIG),
+            saveCostConfig: (c) => setLocal(STORAGE_KEYS.COST_CONFIG, c),
+
+            getApiaries: () => getLocal(STORAGE_KEYS.APIARIES, SAMPLE_APIARIES),
+            saveApiary: (apiary) => {
+                const list = getLocal(STORAGE_KEYS.APIARIES, SAMPLE_APIARIES);
+                const index = list.findIndex(a => a.id === apiary.id);
+                if (index >= 0) list[index] = apiary; else list.push(apiary);
+                setLocal(STORAGE_KEYS.APIARIES, list);
+            },
+            deleteApiary: (id) => {
+                const list = getLocal(STORAGE_KEYS.APIARIES, SAMPLE_APIARIES).filter(a => a.id !== id);
+                setLocal(STORAGE_KEYS.APIARIES, list);
+            },
+
+            hives: createListManager(STORAGE_KEYS.HIVES, SAMPLE_HIVES),
+            movements: createListManager(STORAGE_KEYS.MOVEMENTS, SAMPLE_MOVEMENTS),
+            interventions: createListManager(STORAGE_KEYS.INTERVENTIONS, SAMPLE_INTERVENTIONS),
+            feedings: createListManager(STORAGE_KEYS.FEEDINGS, SAMPLE_FEEDINGS),
+            harvests: createListManager(STORAGE_KEYS.HARVESTS, SAMPLE_HARVESTS),
+            packaging: createListManager(STORAGE_KEYS.PACKAGING, SAMPLE_PACKAGING),
+            sales: createListManager(STORAGE_KEYS.SALES, SAMPLE_SALES),
+            products: createListManager(STORAGE_KEYS.PRODUCTS, SAMPLE_PRODUCTS),
+            expenses: createListManager(STORAGE_KEYS.EXPENSES, SAMPLE_EXPENSES),
+            clients: createListManager(STORAGE_KEYS.CLIENTS, SAMPLE_CLIENTS),
+
+            exportAllData: () => {
+                const backup = {
+                    version: '1.20',
+                    timestamp: new Date().toISOString(),
+                    data: {
+                        profile: Storage.getProfile(),
+                        apiaries: Storage.getApiaries(),
+                        hives: Storage.hives.getAll(),
+                        movements: Storage.movements.getAll(),
+                        interventions: Storage.interventions.getAll(),
+                        feedings: Storage.feedings.getAll(),
+                        harvests: Storage.harvests.getAll(),
+                        packaging: Storage.packaging.getAll(),
+                        sales: Storage.sales.getAll(),
+                        products: Storage.products.getAll(),
+                        honeyTypes: Storage.getHoneyTypes(),
+                        foodTypes: Storage.getFoodTypes(),
+                        expenses: Storage.expenses.getAll(),
+                        clients: Storage.clients.getAll(),
+                        costConfig: Storage.getCostConfig(),
+                    }
+                };
+                return JSON.stringify(backup, null, 2);
+            },
+
+            importAllData: (jsonString) => {
+                try {
+                    const backup = JSON.parse(jsonString);
+                    if (!backup || !backup.data) return false;
+                    Object.values(STORAGE_KEYS).forEach(key => localStorage.removeItem(key));
+                    
+                    if (backup.data.profile) setLocal(STORAGE_KEYS.PROFILE, backup.data.profile);
+                    if (backup.data.apiaries) setLocal(STORAGE_KEYS.APIARIES, backup.data.apiaries);
+                    if (backup.data.hives) setLocal(STORAGE_KEYS.HIVES, backup.data.hives);
+                    if (backup.data.honeyTypes) setLocal(STORAGE_KEYS.HONEY_TYPES, backup.data.honeyTypes);
+                    if (backup.data.foodTypes) setLocal(STORAGE_KEYS.FOOD_TYPES, backup.data.foodTypes);
+                    if (backup.data.movements) setLocal(STORAGE_KEYS.MOVEMENTS, backup.data.movements);
+                    if (backup.data.interventions) setLocal(STORAGE_KEYS.INTERVENTIONS, backup.data.interventions);
+                    if (backup.data.feedings) setLocal(STORAGE_KEYS.FEEDINGS, backup.data.feedings);
+                    if (backup.data.harvests) setLocal(STORAGE_KEYS.HARVESTS, backup.data.harvests);
+                    if (backup.data.packaging) setLocal(STORAGE_KEYS.PACKAGING, backup.data.packaging);
+                    if (backup.data.sales) setLocal(STORAGE_KEYS.SALES, backup.data.sales);
+                    if (backup.data.products) setLocal(STORAGE_KEYS.PRODUCTS, backup.data.products);
+                    if (backup.data.expenses) setLocal(STORAGE_KEYS.EXPENSES, backup.data.expenses);
+                    if (backup.data.clients) setLocal(STORAGE_KEYS.CLIENTS, backup.data.clients);
+                    if (backup.data.costConfig) setLocal(STORAGE_KEYS.COST_CONFIG, backup.data.costConfig);
+                    return true;
+                } catch (e) {
+                    console.error("Import failed", e);
+                    return false;
+                }
+            }
+        };
+
+        // ------------------------------------------------------------------
+        // 3. PDF SERVICE
+        // ------------------------------------------------------------------
+        const generateHeader = (doc, title, startDate, endDate) => {
+            const profile = Storage.getProfile();
+            doc.setFontSize(18);
+            doc.text(profile.companyName || "Apiculture", 14, 20);
+            
+            doc.setFontSize(10);
+            doc.setTextColor(100);
+            
+            let yPos = 26;
+            doc.text(`${profile.address || ''}`, 14, yPos);
+            if (profile.address) yPos += 6;
+            
+            doc.text(`NAPI: ${profile.napi} | SIRET: ${profile.siret} | Statut: ${profile.status || '-'}`, 14, yPos);
+            yPos += 6;
+            
+            doc.text(`Vétérinaire: ${profile.vetName} - ${profile.vetAddress}`, 14, yPos);
+            
+            doc.setDrawColor(200);
+            doc.line(14, yPos + 4, 196, yPos + 4);
+            
+            doc.setFontSize(14);
+            doc.setTextColor(0);
+            
+            let displayTitle = title;
+            if (startDate && endDate) {
+                const startStr = new Date(startDate).toLocaleDateString('fr-FR');
+                const endStr = new Date(endDate).toLocaleDateString('fr-FR');
+                displayTitle += ` (${startStr} au ${endStr})`;
+            }
+            
+            doc.text(displayTitle, 14, yPos + 14);
+            
+            return yPos + 20;
+        };
+
+        const filterByDate = (items, start, end) => {
+            return items.filter(item => item.date >= start && item.date <= end);
+        };
+
+        const PDFService = {
+            generateBreedingRegisterPDF: (startDate, endDate) => {
+                const doc = new jsPDF();
+                const apiaries = Storage.getApiaries();
+                const hives = Storage.hives.getAll();
+                
+                const interventions = filterByDate(Storage.interventions.getAll(), startDate, endDate);
+                const movements = filterByDate(Storage.movements.getAll(), startDate, endDate);
+                const feedings = filterByDate(Storage.feedings.getAll(), startDate, endDate);
+
+                const getTargetName = (apiaryId, hiveId) => {
+                    const apiaryName = apiaries.find(a => a.id === apiaryId)?.name || 'Inconnu';
+                    const hiveName = hiveId ? hives.find(h => h.id === hiveId)?.name : null;
+                    return hiveName ? `${apiaryName} > ${hiveName}` : apiaryName;
+                };
+
+                const startY = generateHeader(doc, "Registre d'Élevage", startDate, endDate);
+
+                doc.setFontSize(12);
+                doc.text("1. Traitements et Soins Sanitaires", 14, startY);
+                autoTable(doc, {
+                    startY: startY + 5,
+                    head: [['Date', 'Rucher / Ruche', 'Médicament', 'N° Lot', 'Qté', 'Posologie']],
+                    body: interventions.length > 0 ? interventions.map(i => [
+                        new Date(i.date).toLocaleDateString('fr-FR'), 
+                        getTargetName(i.apiaryId, i.hiveId),
+                        i.drugName, i.batchNumber, i.quantity, i.posology
+                    ]) : [['Aucune donnée', '', '', '', '', '']],
+                    theme: 'grid',
+                    headStyles: { fillColor: [220, 38, 38] }
+                });
+
+                let finalY = doc.lastAutoTable.finalY + 15;
+                doc.text("2. Mouvements de Cheptel", 14, finalY);
+                autoTable(doc, {
+                    startY: finalY + 5,
+                    head: [['Date', 'Type', 'Origine > Destination', 'Qté', 'Note']],
+                    body: movements.length > 0 ? movements.map(m => {
+                        const origin = apiaries.find(a => a.id === m.originApiaryId)?.name || '-';
+                        const dest = apiaries.find(a => a.id === m.destinationApiaryId)?.name || '-';
+                        return [
+                            new Date(m.date).toLocaleDateString('fr-FR'), 
+                            m.type, `${origin} > ${dest}`, m.quantity, m.description
+                        ];
+                    }) : [['Aucune donnée', '', '', '', '']],
+                    theme: 'grid',
+                    headStyles: { fillColor: [37, 99, 235] }
+                });
+
+                finalY = doc.lastAutoTable.finalY + 15;
+                if (finalY > 250) { doc.addPage(); finalY = 20; }
+                doc.text("3. Nourrissement", 14, finalY);
+                autoTable(doc, {
+                    startY: finalY + 5,
+                    head: [['Date', 'Rucher / Ruche', 'Type', 'Quantité']],
+                    body: feedings.length > 0 ? feedings.map(f => [
+                        new Date(f.date).toLocaleDateString('fr-FR'), 
+                        getTargetName(f.apiaryId, f.hiveId),
+                        f.foodType, f.quantity
+                    ]) : [['Aucune donnée', '', '', '']],
+                    theme: 'grid',
+                    headStyles: { fillColor: [202, 138, 4] }
+                });
+
+                doc.save(`registre_elevage_${startDate}_${endDate}.pdf`);
+            },
+
+            generateHoneyTraceabilityPDF: (startDate, endDate) => {
+                const doc = new jsPDF();
+                const apiaries = Storage.getApiaries();
+                const harvests = filterByDate(Storage.harvests.getAll(), startDate, endDate);
+                const packagings = filterByDate(Storage.packaging.getAll(), startDate, endDate);
+
+                const startY = generateHeader(doc, "Cahier de Miellerie", startDate, endDate);
+
+                doc.setFontSize(12);
+                doc.text("1. Récoltes (Entrées Vrac)", 14, startY);
+                autoTable(doc, {
+                    startY: startY + 5,
+                    head: [['Date', 'Rucher', 'Miel', 'Poids', 'Ref. Lot Vrac']],
+                    body: harvests.length > 0 ? harvests.map(h => {
+                        const apiary = apiaries.find(a => a.id === h.apiaryId);
+                        return [
+                            new Date(h.date).toLocaleDateString('fr-FR'), 
+                            apiary?.name || 'Inconnu', h.honeyType, `${h.quantityKg} kg`, h.batchId
+                        ];
+                    }) : [['Aucune donnée', '', '', '', '']],
+                    theme: 'grid',
+                    headStyles: { fillColor: [217, 119, 6] }
+                });
+
+                let finalY = doc.lastAutoTable.finalY + 15;
+                doc.text("2. Conditionnement (Mise en pot)", 14, finalY);
+                autoTable(doc, {
+                    startY: finalY + 5,
+                    head: [['Date', 'Lot Étiquette', 'Conditionnement']],
+                    body: packagings.length > 0 ? packagings.map(p => [
+                        new Date(p.date).toLocaleDateString('fr-FR'), 
+                        p.finalBatchNumber, `${p.quantityPots} x ${p.potSize}`
+                    ]) : [['Aucune donnée', '', '']],
+                    theme: 'grid',
+                    headStyles: { fillColor: [217, 119, 6] }
+                });
+
+                doc.save(`cahier_miellerie_${startDate}_${endDate}.pdf`);
+            },
+
+            generateSalesPDF: (startDate, endDate) => {
+                const doc = new jsPDF();
+                let sales = filterByDate(Storage.sales.getAll(), startDate, endDate);
+                const packagings = Storage.packaging.getAll();
+                const products = Storage.products.getAll();
+
+                sales.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+                const startY = generateHeader(doc, "Livre de Recettes (Ventes)", startDate, endDate);
+
+                doc.setFontSize(12);
+                doc.text("Historique des Ventes", 14, startY);
+                
+                autoTable(doc, {
+                    startY: startY + 5,
+                    head: [['Date', 'Client / Lieu', 'Produit', 'Qté', 'Format', 'Paiement', 'Total']],
+                    body: sales.length > 0 ? sales.map(s => {
+                        const linkedBatch = packagings.find(p => p.finalBatchNumber === s.finalBatchNumber);
+                        const batchYear = linkedBatch ? new Date(linkedBatch.date).getFullYear() : '';
+                        
+                        let displayFormat = s.format;
+                        if (!displayFormat && s.productName) {
+                            const matchedProduct = products.find(p => p.name === s.productName);
+                            if (matchedProduct) displayFormat = matchedProduct.potSize;
+                        }
+                        if (!displayFormat && linkedBatch) displayFormat = linkedBatch.potSize;
+
+                        let productDisplay = s.productName || `Lot: ${s.finalBatchNumber}`;
+                        if(batchYear) productDisplay += ` (${batchYear})`;
+
+                        return [
+                            new Date(s.date).toLocaleDateString('fr-FR'),
+                            s.buyerName || 'Vente Directe',
+                            productDisplay, s.quantitySold, displayFormat || '-', s.paymentMethod || '-',
+                            s.totalPrice ? `${s.totalPrice.toFixed(2)} €` : '-'
+                        ];
+                    }) : [['Aucune vente', '', '', '', '', '', '-']],
+                    theme: 'grid',
+                    headStyles: { fillColor: [22, 163, 74] },
+                    foot: [['', '', '', '', '', 'TOTAL', sales.reduce((sum, s) => sum + (s.totalPrice || 0), 0).toFixed(2) + ' €']],
+                    footStyles: { fillColor: [240, 253, 244], textColor: [22, 163, 74], fontStyle: 'bold' }
+                });
+
+                doc.save(`livre_recettes_${startDate}_${endDate}.pdf`);
+            }
+        };
+
+        // ------------------------------------------------------------------
+        // 4. GENAI SERVICE
+        // ------------------------------------------------------------------
+        const askBeekeepingAdvisor = async (question) => {
+            const apiKey = window.process.env.API_KEY;
+            if (!apiKey) return "Clé API manquante. Veuillez configurer l'application correctement dans le code source.";
+
+            try {
+                const ai = new GoogleGenAI({ apiKey });
+                const SYSTEM_INSTRUCTION = "Tu es un expert en apiculture française. Tes réponses doivent être précises, basées sur la législation française actuelle, et concises.";
+                const response = await ai.models.generateContent({
+                    model: 'gemini-2.5-flash',
+                    contents: question,
+                    config: { systemInstruction: SYSTEM_INSTRUCTION }
+                });
+                return response.text || "Je n'ai pas pu générer de réponse.";
+            } catch (error) {
+                console.error("Gemini Error:", error);
+                return "Une erreur est survenue lors de la consultation de l'assistant.";
+            }
+        };
+
+        // ------------------------------------------------------------------
+        // 5. HELPER COMPONENTS
+        // ------------------------------------------------------------------
+        
+        const HiveIcon = ({ size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <rect x="3" y="3" width="18" height="4" rx="1" />
+                <rect x="5" y="7" width="14" height="11" />
+                <path d="M9 14h6" />
+                <path d="M6 18v3" />
+                <path d="M18 18v3" />
+            </svg>
+        );
+
+        const ConfirmModal = ({ isOpen, title, message, onConfirm, onCancel }) => {
+            if (!isOpen) return null;
+            return (
+                <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center p-4">
+                    <div className="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 animate-in fade-in zoom-in duration-200">
+                        <div className="flex items-center gap-3 text-red-600 mb-4">
+                            <AlertTriangle size={28} />
+                            <h3 className="text-xl font-bold">{title}</h3>
+                        </div>
+                        <p className="text-gray-600 mb-6">{message}</p>
+                        <div className="flex gap-3 justify-end">
+                            <button onClick={onCancel} className="px-4 py-2 text-gray-600 font-medium hover:bg-gray-100 rounded-lg">Annuler</button>
+                            <button onClick={onConfirm} className="px-4 py-2 bg-red-600 text-white font-bold rounded-lg hover:bg-red-700 shadow-sm">Confirmer</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const compressImage = (file) => {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target?.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const MAX_WIDTH = 800; 
+                        const scaleSize = MAX_WIDTH / img.width;
+                        if (scaleSize < 1) {
+                            canvas.width = MAX_WIDTH;
+                            canvas.height = img.height * scaleSize;
+                        } else {
+                            canvas.width = img.width;
+                            canvas.height = img.height;
+                        }
+                        const ctx = canvas.getContext('2d');
+                        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', 0.7)); 
+                    };
+                    img.onerror = (err) => reject(err);
+                };
+                reader.onerror = (err) => reject(err);
+            });
+        };
+
+        const normalizeString = (str) => {
+            if (!str) return '';
+            return str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, '').trim();
+        };
+
+        const getYearFromDateStr = (dateStr) => {
+            if (!dateStr) return new Date().getFullYear();
+            const parts = dateStr.split('-');
+            if (parts.length > 0) return parseInt(parts[0]);
+            return new Date(dateStr).getFullYear();
+        };
+
+        // ------------------------------------------------------------------
+        // 6. SUB-COMPONENTS
+        // ------------------------------------------------------------------
+
+        // --- BREEDING REGISTER ---
+        const BreedingRegister = () => {
+            const [activeTab, setActiveTab] = useState('APIARY');
+            const [apiaries, setApiaries] = useState([]);
+            const [hives, setHives] = useState([]);
+            const [movements, setMovements] = useState([]);
+            const [interventions, setInterventions] = useState([]);
+            const [feedings, setFeedings] = useState([]);
+            const [foodTypes, setFoodTypes] = useState([]);
+            const [expandedApiaryId, setExpandedApiaryId] = useState(null);
+            const [expandedInterventionId, setExpandedInterventionId] = useState(null);
+            const [expandedFeedingId, setExpandedFeedingId] = useState(null);
+            const [editingFeedingId, setEditingFeedingId] = useState(null);
+            const [showHiveSelector, setShowHiveSelector] = useState(false);
+            const [isCustomTreatment, setIsCustomTreatment] = useState(false);
+            const [isCustomFoodType, setIsCustomFoodType] = useState(false);
+
+            const TREATMENT_OPTIONS = ["Apivar", "Apitraz", "Apistan", "Bayvarol", "Apiguard", "Thymovar", "Apilife Var", "MAQS", "Formic Pro", "Varromed", "Oxybee", "Apibioxal", "Acide Oxalique (Sublimation)", "Acide Oxalique (Dégouttement)", "Acide Formique", "Polyvar"];
+
+            const [newIntervention, setNewIntervention] = useState({ date: new Date().toISOString().split('T')[0], drugName: '', batchNumber: '', quantity: '', posology: '', apiaryId: '', hiveIds: [] });
+            const [newMovement, setNewMovement] = useState({ date: new Date().toISOString().split('T')[0], type: 'Transhumance', description: '', originApiaryId: '', destinationApiaryId: '', quantity: 0 });
+            const [newFeeding, setNewFeeding] = useState({ date: new Date().toISOString().split('T')[0], foodType: '', quantity: '', apiaryId: '', hiveIds: [] });
+
+            useEffect(() => refreshData(), []);
+            const refreshData = () => {
+                setApiaries(Storage.getApiaries());
+                setHives(Storage.hives.getAll());
+                setMovements(Storage.movements.getAll());
+                setInterventions(Storage.interventions.getAll());
+                setFeedings(Storage.feedings.getAll());
+                setFoodTypes(Storage.getFoodTypes());
+            };
+
+            const toggleHiveSelection = (hiveId, type) => {
+                const setter = type === 'SANITARY' ? setNewIntervention : setNewFeeding;
+                setter(prev => {
+                    const currentIds = prev.hiveIds || [];
+                    return { ...prev, hiveIds: currentIds.includes(hiveId) ? currentIds.filter(id => id !== hiveId) : [...currentIds, hiveId] };
+                });
+            };
+
+            const selectAllHives = (apiaryId, type) => {
+                const all = hives.filter(h => h.apiaryId === apiaryId).map(h => h.id);
+                (type === 'SANITARY' ? setNewIntervention : setNewFeeding)(prev => ({...prev, hiveIds: all}));
+            };
+
+            const getApiaryName = (id) => apiaries.find(a => a.id === id)?.name || 'N/A';
+            const getHiveName = (id) => hives.find(h => h.id === id)?.name || '';
+            const getHivesForApiary = (apiaryId) => hives.filter(h => h.apiaryId === apiaryId);
+
+            const getTargetDisplayText = (apiaryId, hiveId, hiveIds) => {
+                if (!apiaryId) return "-";
+                const total = getHivesForApiary(apiaryId).length;
+                if (hiveId) return `Ruche : ${getHiveName(hiveId)}`;
+                if (hiveIds && hiveIds.length > 0) {
+                    return (hiveIds.length === total && total > 0) ? `Tout le rucher (${total} ruches)` : `${hiveIds.length} ruches sélectionnées`;
+                }
+                return `Tout le rucher (${total} ruches)`;
+            };
+
+            const HiveSelector = ({ apiaryId, selectedIds, onToggle, onSelectAll, onDeselectAll }) => {
+                const list = getHivesForApiary(apiaryId);
+                if (list.length === 0) return <div className="p-2 text-xs text-gray-400 italic">Aucune ruche.</div>;
+                return (
+                    <div className="absolute top-full left-0 w-full bg-white border border-gray-200 rounded-lg shadow-xl z-50 mt-1 max-h-60 overflow-y-auto">
+                        <div className="sticky top-0 bg-gray-50 p-2 border-b flex justify-between items-center text-xs">
+                            <button onClick={onSelectAll} className="text-blue-600 font-bold hover:underline">Tout cocher</button>
+                            <button onClick={onDeselectAll} className="text-gray-500 hover:text-gray-700">Aucune</button>
+                        </div>
+                        {list.map(h => (
+                            <div key={h.id} className="flex items-center gap-2 p-2 hover:bg-blue-50 cursor-pointer border-b last:border-0" onClick={() => onToggle(h.id)}>
+                                <div className={`w-4 h-4 rounded border flex items-center justify-center ${selectedIds.includes(h.id) ? 'bg-blue-600 border-blue-600' : 'bg-white border-gray-300'}`}>
+                                    {selectedIds.includes(h.id) && <Check size={12} className="text-white"/>}
+                                </div>
+                                <span className={`text-sm ${selectedIds.includes(h.id) ? 'font-bold' : ''}`}>{h.name}</span>
+                            </div>
+                        ))}
+                    </div>
+                );
+            };
+
+            return (
+                <div className="space-y-6">
+                    <div className="flex justify-between items-center mb-4">
+                        <div className="flex overflow-x-auto gap-2 pb-2 flex-grow no-scrollbar">
+                            {[
+                                { id: 'APIARY', label: 'Mes Ruchers', icon: MapPin },
+                                { id: 'MOVEMENTS', label: 'Mouvements', icon: Truck },
+                                { id: 'SANITARY', label: 'Soins', icon: Syringe },
+                                { id: 'FEEDING', label: 'Nourrissement', icon: Utensils }
+                            ].map(tab => (
+                                <button key={tab.id} onClick={() => { setActiveTab(tab.id); setEditingFeedingId(null); }} className={`flex items-center gap-2 px-4 py-3 rounded-full whitespace-nowrap text-sm font-medium transition-colors ${activeTab === tab.id ? 'bg-honey-600 text-white shadow-md' : 'bg-white text-gray-600 border border-gray-200'}`}>
+                                    <tab.icon size={20} /> <span className="hidden md:inline">{tab.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 md:p-6">
+                        {activeTab === 'APIARY' && (
+                            <div>
+                                <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2"><MapPin className="text-honey-600" /> Vos Ruchers</h2>
+                                <div className="space-y-2">
+                                    {apiaries.map(apiary => (
+                                        <div key={apiary.id} className="border border-gray-200 rounded-lg overflow-hidden bg-white">
+                                            <button onClick={() => setExpandedApiaryId(expandedApiaryId === apiary.id ? null : apiary.id)} className="w-full flex justify-between items-center p-3 bg-gray-50 hover:bg-gray-100 transition text-left">
+                                                <div className="flex items-center gap-2">
+                                                    {expandedApiaryId === apiary.id ? <ChevronDown size={20} /> : <ChevronRight size={20} />}
+                                                    <div><h3 className="font-bold text-lg text-gray-800">{apiary.name}</h3><p className="text-gray-500 text-xs">{apiary.location}</p></div>
+                                                </div>
+                                                <span className="text-xs font-bold bg-white px-2 py-1 rounded border text-gray-500">{getHivesForApiary(apiary.id).length} ruches</span>
+                                            </button>
+                                            {expandedApiaryId === apiary.id && (
+                                                <div className="border-t border-gray-100 bg-white grid grid-cols-1 md:grid-cols-3">
+                                                    {getHivesForApiary(apiary.id).map(h => (
+                                                        <div key={h.id} className="flex items-center gap-3 p-3 border-b md:border-r hover:bg-honey-50">
+                                                            <div className="text-honey-600"><HiveIcon size={22} /></div><span className="font-bold text-gray-700">{h.name}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        
+                        {activeTab === 'SANITARY' && (
+                            <div>
+                                <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2"><Syringe className="text-honey-600"/> Interventions Sanitaires</h2>
+                                <div className="flex flex-col gap-4 mb-8 p-6 rounded-xl border bg-gray-50 border-gray-200">
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <div className="flex flex-col gap-1"><label className="text-xs font-bold text-gray-500 uppercase">Date</label><input type="date" className="border px-3 rounded-lg w-full h-11 bg-white" value={newIntervention.date} onChange={e => setNewIntervention({...newIntervention, date: e.target.value})}/></div>
+                                        <div className="md:col-span-2 flex flex-col gap-1">
+                                            <label className="text-xs font-bold text-gray-500 uppercase">Rucher / Ruches</label>
+                                            <div className="flex gap-2 relative">
+                                                <select className="border px-3 rounded-lg flex-1 h-11 bg-white" value={newIntervention.apiaryId} onChange={e => setNewIntervention({...newIntervention, apiaryId: e.target.value, hiveIds: []})}>
+                                                    <option value="">Choisir Rucher...</option>{apiaries.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                                                </select>
+                                                <div className="flex-1 relative">
+                                                    <button className="border px-3 rounded-lg w-full h-11 bg-white flex justify-between items-center" disabled={!newIntervention.apiaryId} onClick={() => setShowHiveSelector(!showHiveSelector)}>
+                                                        <span className="truncate text-sm font-medium">{(newIntervention.hiveIds?.length || 0) === 0 ? "Tout le rucher" : `${newIntervention.hiveIds?.length} ruches sélec.`}</span><ChevronDown size={16}/>
+                                                    </button>
+                                                    {showHiveSelector && newIntervention.apiaryId && (
+                                                        <><div className="fixed inset-0 z-40" onClick={() => setShowHiveSelector(false)}/><HiveSelector apiaryId={newIntervention.apiaryId} selectedIds={newIntervention.hiveIds || []} onToggle={(id) => toggleHiveSelection(id, 'SANITARY')} onSelectAll={() => selectAllHives(newIntervention.apiaryId, 'SANITARY')} onDeselectAll={() => setNewIntervention(p=>({...p, hiveIds: []}))} /></>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-col gap-1">
+                                        <label className="text-xs font-bold text-gray-500 uppercase">Médicament</label>
+                                        {!isCustomTreatment ? (
+                                            <select className="border px-3 rounded-lg w-full h-11 bg-white" value={TREATMENT_OPTIONS.includes(newIntervention.drugName) ? newIntervention.drugName : ''} onChange={e => { if(e.target.value === 'OTHER') { setIsCustomTreatment(true); setNewIntervention({...newIntervention, drugName: ''}); } else { setNewIntervention({...newIntervention, drugName: e.target.value}); } }}>
+                                                <option value="">-- Choisir --</option>{TREATMENT_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}<option value="OTHER">Autre...</option>
+                                            </select>
+                                        ) : (
+                                            <div className="flex gap-2"><input type="text" className="border px-3 rounded-lg w-full h-11 bg-white" value={newIntervention.drugName} onChange={e => setNewIntervention({...newIntervention, drugName: e.target.value})} autoFocus /><button onClick={() => setIsCustomTreatment(false)} className="bg-gray-100 px-3 rounded-lg"><List size={20}/></button></div>
+                                        )}
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="flex flex-col gap-1"><label className="text-xs font-bold text-red-500 uppercase">N° de LOT</label><input type="text" className="border-2 border-red-200 bg-white px-3 rounded-lg w-full h-11" value={newIntervention.batchNumber} onChange={e => setNewIntervention({...newIntervention, batchNumber: e.target.value})}/></div>
+                                        <div className="flex flex-col gap-1"><label className="text-xs font-bold text-gray-500 uppercase">Quantité</label><input type="text" className="border px-3 rounded-lg w-full h-11 bg-white" value={newIntervention.quantity} onChange={e => setNewIntervention({...newIntervention, quantity: e.target.value})}/></div>
+                                    </div>
+                                    <button onClick={() => { if(!newIntervention.drugName || !newIntervention.batchNumber) return; Storage.interventions.add({...newIntervention, id: Storage.generateId()}); setNewIntervention({...newIntervention, batchNumber: '', quantity: ''}); refreshData(); }} className="w-full bg-red-600 hover:bg-red-700 text-white p-3 rounded-xl font-bold flex justify-center items-center gap-2"><Save size={20}/> Enregistrer</button>
+                                </div>
+                                <div className="space-y-4">
+                                    {interventions.map(int => (
+                                        <div key={int.id} className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+                                            <div onClick={() => setExpandedInterventionId(expandedInterventionId === int.id ? null : int.id)} className="p-5 cursor-pointer flex justify-between">
+                                                <div>
+                                                    <h3 className="text-xl font-bold">{int.drugName} <span className="text-xs font-normal bg-gray-100 px-2 py-0.5 rounded">Lot {int.batchNumber}</span></h3>
+                                                    <div className="flex gap-4 mt-2 text-sm text-gray-500"><span className="flex items-center gap-1"><Clock size={14}/> {new Date(int.date).toLocaleDateString()}</span><span className="font-bold text-gray-900">{int.quantity}</span></div>
+                                                </div>
+                                                <MoreHorizontal className="text-gray-400"/>
+                                            </div>
+                                            {expandedInterventionId === int.id && (
+                                                <div className="bg-gray-50 p-5 border-t flex justify-between items-center">
+                                                    <div>
+                                                        <div className="font-bold text-gray-800">{getApiaryName(int.apiaryId)}</div>
+                                                        <div className="text-sm text-gray-600">{getTargetDisplayText(int.apiaryId, int.hiveId, int.hiveIds)}</div>
+                                                    </div>
+                                                    <button onClick={() => { if(confirm('Supprimer ?')) { Storage.interventions.delete(int.id); refreshData(); } }} className="text-red-400 hover:text-red-600"><Trash2 size={20}/></button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'MOVEMENTS' && (
+                            <div>
+                                <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2"><Truck className="text-honey-600" /> Mouvements</h2>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 bg-blue-50 p-4 rounded-xl border border-blue-100">
+                                    <input type="date" className="border px-3 h-11 rounded-lg bg-white" value={newMovement.date} onChange={e => setNewMovement({...newMovement, date: e.target.value})} />
+                                    <select className="border px-3 h-11 rounded-lg bg-white" value={newMovement.type} onChange={e => setNewMovement({...newMovement, type: e.target.value})}>{Object.values({TRANSHUMANCE: "Transhumance", ACHAT: "Achat", VENTE: "Vente", DIVISION: "Division", REUNION: "Réunion", MORT: "Mortalité"}).map(t => <option key={t} value={t}>{t}</option>)}</select>
+                                    <input type="text" placeholder="Description" className="border px-3 h-11 rounded-lg md:col-span-2 bg-white" value={newMovement.description} onChange={e => setNewMovement({...newMovement, description: e.target.value})} />
+                                    <select className="border px-3 h-11 rounded-lg w-full bg-white" value={newMovement.originApiaryId} onChange={e => setNewMovement({...newMovement, originApiaryId: e.target.value})}><option value="">Départ</option>{apiaries.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                                    <select className="border px-3 h-11 rounded-lg w-full bg-white" value={newMovement.destinationApiaryId} onChange={e => setNewMovement({...newMovement, destinationApiaryId: e.target.value})}><option value="">Arrivée</option>{apiaries.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                                    <input type="number" placeholder="Quantité" className="border px-3 h-11 rounded-lg md:col-span-2 bg-white" value={newMovement.quantity || ''} onChange={e => setNewMovement({...newMovement, quantity: parseInt(e.target.value)})} />
+                                    <button onClick={() => { if(!newMovement.type) return; Storage.movements.add({...newMovement, id: Storage.generateId()}); setNewMovement({...newMovement, description: '', quantity: 0}); refreshData(); }} className="bg-blue-600 text-white p-2 rounded-lg md:col-span-2 font-bold hover:bg-blue-700">Enregistrer</button>
+                                </div>
+                                <div className="space-y-2">
+                                    {movements.map(m => (
+                                        <div key={m.id} className="p-3 border-b flex justify-between items-center">
+                                            <div><span className="font-bold text-blue-800 text-sm uppercase px-2 py-1 bg-blue-100 rounded mr-2">{m.type}</span> {m.description} <div className="text-sm text-gray-500">{m.quantity} ruches | {getApiaryName(m.originApiaryId)} &rarr; {getApiaryName(m.destinationApiaryId)}</div></div>
+                                            <button onClick={() => { Storage.movements.delete(m.id); refreshData(); }} className="text-red-400 hover:text-red-600"><Trash2 size={16}/></button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'FEEDING' && (
+                            <div>
+                                <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2"><Utensils className="text-honey-600" /> Nourrissement</h2>
+                                <div className={`flex flex-col gap-4 mb-6 p-6 rounded-xl border ${editingFeedingId ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200'}`}>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <input type="date" className="border px-3 h-11 rounded-lg bg-white" value={newFeeding.date} onChange={e => setNewFeeding({...newFeeding, date: e.target.value})} />
+                                        <div className="md:col-span-2 flex gap-2 relative">
+                                            <select className="border px-3 h-11 rounded-lg flex-1 bg-white" value={newFeeding.apiaryId} onChange={e => setNewFeeding({...newFeeding, apiaryId: e.target.value, hiveIds: []})}><option value="">Choisir Rucher...</option>{apiaries.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                                            <button className="border px-3 rounded-lg w-1/2 h-11 bg-white flex justify-between items-center" disabled={!newFeeding.apiaryId} onClick={() => setShowHiveSelector(!showHiveSelector)}><span className="truncate text-sm font-medium">{(newFeeding.hiveIds?.length || 0) === 0 ? "Tout le rucher" : `${newFeeding.hiveIds?.length} ruches`}</span><ChevronDown size={16}/></button>
+                                            {showHiveSelector && newFeeding.apiaryId && <><div className="fixed inset-0 z-40" onClick={() => setShowHiveSelector(false)}/><HiveSelector apiaryId={newFeeding.apiaryId} selectedIds={newFeeding.hiveIds || []} onToggle={(id) => toggleHiveSelection(id, 'FEEDING')} onSelectAll={() => selectAllHives(newFeeding.apiaryId, 'FEEDING')} onDeselectAll={() => setNewFeeding(p=>({...p, hiveIds: []}))} /></>}
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-col gap-1">
+                                        <label className="text-xs font-bold text-gray-500 uppercase">Type</label>
+                                        {!isCustomFoodType ? (
+                                            <select className="border px-3 h-11 rounded-lg w-full bg-white" value={foodTypes.includes(newFeeding.foodType) ? newFeeding.foodType : ''} onChange={e => { if(e.target.value === 'NEW') { setIsCustomFoodType(true); setNewFeeding({...newFeeding, foodType: ''}); } else { setNewFeeding({...newFeeding, foodType: e.target.value}); } }}>
+                                                <option value="">-- Choisir --</option>{foodTypes.map(t => <option key={t} value={t}>{t}</option>)}<option value="NEW">Autre...</option>
+                                            </select>
+                                        ) : (
+                                            <div className="flex gap-2"><input type="text" className="border px-3 h-11 rounded-lg w-full bg-white" value={newFeeding.foodType} onChange={e => setNewFeeding({...newFeeding, foodType: e.target.value})} autoFocus /><button onClick={() => setIsCustomFoodType(false)} className="bg-gray-100 px-3 rounded-lg"><List size={20}/></button></div>
+                                        )}
+                                    </div>
+                                    <input type="text" placeholder="Quantité (ex: 20 Litres)" className="border px-3 h-11 rounded-lg w-full bg-white" value={newFeeding.quantity} onChange={e => setNewFeeding({...newFeeding, quantity: e.target.value})} />
+                                    <div className="flex gap-2">
+                                        {editingFeedingId && <button onClick={() => { setEditingFeedingId(null); setNewFeeding({ date: new Date().toISOString().split('T')[0], foodType: '', quantity: '', apiaryId: '', hiveIds: [] }); }} className="flex-1 bg-gray-200 text-gray-700 p-3 rounded-xl font-bold">Annuler</button>}
+                                        <button onClick={() => { if(!newFeeding.foodType || !newFeeding.quantity) return; if(isCustomFoodType) Storage.saveFoodTypes([...foodTypes, newFeeding.foodType]); if(editingFeedingId) { Storage.feedings.update({...newFeeding, id: editingFeedingId}); setEditingFeedingId(null); } else { Storage.feedings.add({...newFeeding, id: Storage.generateId()}); } setNewFeeding({ date: new Date().toISOString().split('T')[0], foodType: '', quantity: '', apiaryId: '', hiveIds: [] }); setIsCustomFoodType(false); refreshData(); }} className={`flex-1 text-white p-3 rounded-xl font-bold ${editingFeedingId ? 'bg-blue-600' : 'bg-yellow-600'}`}>{editingFeedingId ? 'Mettre à jour' : 'Enregistrer'}</button>
+                                    </div>
+                                </div>
+                                <div className="space-y-4">
+                                    {feedings.map(f => (
+                                        <div key={f.id} className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+                                            <div onClick={() => setExpandedFeedingId(expandedFeedingId === f.id ? null : f.id)} className="p-5 cursor-pointer flex justify-between">
+                                                <div><h3 className="text-xl font-bold">{f.foodType}</h3><div className="flex gap-4 mt-2 text-sm text-gray-500"><Clock size={14}/> {new Date(f.date).toLocaleDateString()} <span className="text-gray-900 font-bold ml-2">{f.quantity}</span></div></div>
+                                                <MoreHorizontal className="text-gray-400"/>
+                                            </div>
+                                            {expandedFeedingId === f.id && (
+                                                <div className="bg-gray-50 p-5 border-t flex justify-between items-center">
+                                                    <div><div className="font-bold text-gray-800">{getApiaryName(f.apiaryId)}</div><div className="text-sm text-gray-600">{getTargetDisplayText(f.apiaryId, f.hiveId, f.hiveIds)}</div></div>
+                                                    <div className="flex gap-2">
+                                                        <button onClick={() => { setEditingFeedingId(f.id); setNewFeeding({...f}); setIsCustomFoodType(!foodTypes.includes(f.foodType)); }} className="text-blue-500"><Edit2 size={20}/></button>
+                                                        <button onClick={() => { if(confirm('Supprimer ?')) { Storage.feedings.delete(f.id); refreshData(); } }} className="text-red-400"><Trash2 size={20}/></button>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- HONEY TRACEABILITY ---
+        const HoneyTraceability = ({ initialTab = 'HARVEST' }) => {
+            const [activeTab, setActiveTab] = useState(initialTab);
+            const [apiaries, setApiaries] = useState([]);
+            const [harvests, setHarvests] = useState([]);
+            const [packagings, setPackagings] = useState([]);
+            const [sales, setSales] = useState([]);
+            const [products, setProducts] = useState([]);
+            const [honeyTypes, setHoneyTypes] = useState([]);
+            const [clients, setClients] = useState([]);
+            const [costConfig, setCostConfig] = useState(Storage.getCostConfig());
+            
+            // POS
+            const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
+            const [cart, setCart] = useState([]);
+            const [posPaymentMethod, setPosPaymentMethod] = useState('ESPECES');
+            const [saleDate, setSaleDate] = useState(new Date().toISOString().split('T')[0]);
+            const [posClientLocation, setPosClientLocation] = useState('');
+            const [posSelectedClientId, setPosSelectedClientId] = useState('');
+            const [clientSearchTerm, setClientSearchTerm] = useState('');
+            const [showClientResults, setShowClientResults] = useState(false);
+            const [posError, setPosError] = useState(false);
+            
+            // Edit States
+            const [newHarvest, setNewHarvest] = useState({ date: new Date().toISOString().split('T')[0], honeyType: '', quantityKg: 0, apiaryId: '' });
+            const [isCustomHarvestHoneyType, setIsCustomHarvestHoneyType] = useState(false);
+            const [newPackage, setNewPackage] = useState({ date: new Date().toISOString().split('T')[0], quantityPots: 0, potSize: '500g', finalBatchNumber: '', ddm: '', honeyType: '' });
+            const [isCustomPotSize, setIsCustomPotSize] = useState(false);
+            const [isCustomHoneyType, setIsCustomHoneyType] = useState(false);
+            const [packagingProductInfo, setPackagingProductInfo] = useState({ name: '', price: 0, imageUrl: '' });
+            const [editingProduct, setEditingProduct] = useState(null);
+            const [editingSaleId, setEditingSaleId] = useState(null);
+            const [tempSaleData, setTempSaleData] = useState({});
+            const [expandedGroups, setExpandedGroups] = useState([]);
+            const [sortConfig, setSortConfig] = useState({ key: 'date', direction: 'desc' });
+            
+            const STANDARD_SIZES = ['125g', '250g', '500g', '1kg', '3kg', 'Seau'];
+
+            useEffect(() => setActiveTab(initialTab), [initialTab]);
+            useEffect(() => refreshData(), [activeTab]);
+
+            const refreshData = () => {
+                setApiaries(Storage.getApiaries());
+                setHarvests(Storage.harvests.getAll());
+                setPackagings([...Storage.packaging.getAll()].reverse());
+                setSales(Storage.sales.getAll());
+                setProducts(Storage.products.getAll());
+                setHoneyTypes(Storage.getHoneyTypes());
+                setClients(Storage.clients.getAll());
+                setCostConfig(Storage.getCostConfig());
+            };
+
+            const calculateDDM = (d) => { try { const dt = new Date(d); dt.setFullYear(dt.getFullYear()+2); return dt.toISOString().split('T')[0]; } catch(e){return '';}};
+            
+            // --- POS Logic ---
+            const addToCart = (p) => setCart(prev => {
+                const ex = prev.find(i => i.product.id === p.id);
+                return ex ? prev.map(i => i.product.id === p.id ? {...i, quantity: i.quantity+1} : i) : [...prev, {product: p, quantity: 1}];
+            });
+            const cartTotal = cart.reduce((sum, i) => sum + (i.product.price * i.quantity), 0);
+            
+            const handleCheckout = () => {
+                if(cart.length === 0) return;
+                const isClientSelected = !!posSelectedClientId;
+                const isManualClientFilled = clientSearchTerm.trim() !== ''; 
+                if (!isClientSelected && !isManualClientFilled) { setPosError(true); return; }
+
+                let finalClientId = posSelectedClientId;
+                let finalClientName = 'Vente Directe';
+
+                if (isClientSelected) {
+                    const c = clients.find(cl => cl.id === posSelectedClientId);
+                    if(c) finalClientName = c.name;
+                } else if (isManualClientFilled) {
+                    const newClient = { id: Storage.generateId(), name: clientSearchTerm, address: posClientLocation };
+                    Storage.clients.add(newClient);
+                    finalClientId = newClient.id;
+                    finalClientName = newClient.name;
+                } else if (posClientLocation.trim()) {
+                    finalClientName = posClientLocation;
+                }
+
+                cart.forEach(item => {
+                    const batch = packagings.find(p => p.id === item.product.currentBatchId);
+                    Storage.sales.add({
+                        id: Storage.generateId(),
+                        date: saleDate,
+                        finalBatchNumber: batch ? batch.finalBatchNumber : "LOT-INCONNU",
+                        quantitySold: item.quantity,
+                        buyerType: 'DIRECT',
+                        buyerName: finalClientName,
+                        clientId: finalClientId || undefined,
+                        paymentMethod: posPaymentMethod,
+                        totalPrice: posPaymentMethod === 'DON' ? 0 : item.product.price * item.quantity,
+                        productName: item.product.name,
+                        format: item.product.potSize
+                    });
+                });
+                setCart([]); setPosClientLocation(''); setPosSelectedClientId(''); setClientSearchTerm(''); setPosError(false); setIsMobileCartOpen(false);
+                alert("Vente enregistrée !");
+                refreshData();
+            };
+
+            // --- Products & Stocks ---
+            const getSoldQuantityForProduct = (p) => {
+                if(!p.currentBatchId) return 0;
+                const batch = packagings.find(pkg => pkg.id === p.currentBatchId);
+                if(!batch) return 0;
+                return sales.filter(s => {
+                    if (normalizeString(s.finalBatchNumber) === normalizeString(batch.finalBatchNumber)) return true;
+                    if (normalizeString(s.productName) === normalizeString(p.name)) return true;
+                    return false;
+                }).reduce((sum, s) => sum + (Number(s.quantitySold) || 0), 0);
+            };
+            const getProductStock = (p) => {
+                if(!p.currentBatchId) return 0;
+                const batch = packagings.find(pkg => pkg.id === p.currentBatchId);
+                if(!batch) return 0;
+                return Math.max(0, (Number(batch.quantityPots) || 0) - getSoldQuantityForProduct(p));
+            };
+            const productsByYear = products.reduce((acc, p) => {
+                const batch = packagings.find(b => b.id === p.currentBatchId);
+                const year = batch ? new Date(batch.date).getFullYear() : 'Inconnu';
+                if (!acc[year]) acc[year] = [];
+                acc[year].push(p);
+                return acc;
+            }, {});
+            const sortedYears = Object.keys(productsByYear).sort((a,b) => b.localeCompare(a));
+
+            // --- Revenue Grouping ---
+            const groupedSales = useMemo(() => {
+                const map = new Map();
+                sales.forEach(s => {
+                    const key = `${s.date}-${(s.buyerName||'Inconnu').trim()}-${s.paymentMethod}`;
+                    if(!map.has(key)) map.set(key, {id: key, date: s.date, buyerName: s.buyerName||'Vente Directe', paymentMethod: s.paymentMethod||'ESPECES', totalPrice: 0, items: []});
+                    const g = map.get(key);
+                    g.items.push(s);
+                    g.totalPrice += (s.totalPrice||0);
+                });
+                return Array.from(map.values()).sort((a,b) => new Date(b.date) - new Date(a.date));
+            }, [sales]);
+
+            // --- Packaging Handlers ---
+            const handlePackagingCreation = () => {
+                if(!newPackage.finalBatchNumber || !newPackage.quantityPots) return alert("Erreur: Lot ou quantité manquante");
+                if(isCustomHoneyType && newPackage.honeyType) Storage.saveHoneyTypes([...honeyTypes, newPackage.honeyType]);
+                const pid = Storage.generateId();
+                Storage.packaging.add({ ...newPackage, id: pid, harvestBatchIds: [] });
+                
+                if(packagingProductInfo.name && packagingProductInfo.price) {
+                     Storage.products.add({
+                         id: Storage.generateId(),
+                         name: packagingProductInfo.name,
+                         potSize: newPackage.potSize || '500g',
+                         price: packagingProductInfo.price,
+                         imageUrl: packagingProductInfo.imageUrl,
+                         currentBatchId: pid
+                     });
+                }
+                setNewPackage({ date: new Date().toISOString().split('T')[0], quantityPots: 0, potSize: '500g', finalBatchNumber: '', ddm: '', honeyType: '' });
+                setPackagingProductInfo({ name: '', price: 0, imageUrl: '' });
+                refreshData();
+                alert("Lot créé !");
+            };
+
+            const SortableHeader = ({ label, sortKey }) => (
+                <th className="px-4 py-3 cursor-pointer hover:bg-green-100 transition" onClick={() => {}}>
+                    <div className="flex items-center gap-1">{label}</div>
+                </th>
+            );
+
+            return (
+                <div className="space-y-6">
+                    <div className="flex justify-between items-center mb-4">
+                        <div className="flex gap-2 pb-2 overflow-x-auto flex-grow no-scrollbar">
+                            {[
+                                { id: 'HARVEST', label: 'Récoltes', icon: Archive },
+                                { id: 'PACKAGING', label: 'Mise en Pot', icon: Package },
+                                { id: 'PRODUCTS', label: 'Catalogue', icon: Store },
+                                { id: 'POS', label: 'Vente / Caisse', icon: ShoppingCart },
+                                { id: 'REVENUE', label: 'Livre de Recettes', icon: BookOpenText },
+                            ].map(tab => (
+                                <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex items-center gap-2 px-4 py-3 rounded-full whitespace-nowrap text-sm font-medium transition-colors ${activeTab === tab.id ? 'bg-amber-600 text-white shadow-md' : 'bg-white text-gray-600 border border-gray-200'}`}>
+                                    <tab.icon size={20} /> <span className="hidden md:inline">{tab.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 md:p-6 min-h-[500px]">
+                        {activeTab === 'HARVEST' && (
+                            <div>
+                                <h2 className="text-xl font-bold text-gray-800 mb-4">Entrées de Miel (Vrac)</h2>
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 bg-amber-50 p-4 rounded-xl border border-amber-100">
+                                    <input type="date" className="border px-3 h-11 rounded-lg bg-white" value={newHarvest.date} onChange={e => setNewHarvest({...newHarvest, date: e.target.value})} />
+                                    <select className="border px-3 h-11 rounded-lg bg-white" value={newHarvest.apiaryId} onChange={e => setNewHarvest({...newHarvest, apiaryId: e.target.value})}><option value="">Rucher...</option>{apiaries.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                                    {!isCustomHarvestHoneyType ? (
+                                        <select className="border px-3 h-11 rounded-lg bg-white" value={honeyTypes.includes(newHarvest.honeyType) ? newHarvest.honeyType : ''} onChange={e => { if(e.target.value==='NEW'){setIsCustomHarvestHoneyType(true);setNewHarvest({...newHarvest, honeyType: ''})}else{setNewHarvest({...newHarvest, honeyType: e.target.value})} }}><option value="">Type...</option>{honeyTypes.map(t=><option key={t} value={t}>{t}</option>)}<option value="NEW">Autre...</option></select>
+                                    ) : (
+                                        <div className="flex gap-1 h-11"><input type="text" className="w-full border px-3 rounded-lg bg-white" value={newHarvest.honeyType} onChange={e=>setNewHarvest({...newHarvest, honeyType: e.target.value})} autoFocus /><button onClick={()=>setIsCustomHarvestHoneyType(false)} className="px-2 bg-gray-100 rounded"><X size={16}/></button></div>
+                                    )}
+                                    <input type="number" placeholder="Kg" className="border px-3 h-11 rounded-lg bg-white" value={newHarvest.quantityKg} onChange={e => setNewHarvest({...newHarvest, quantityKg: parseFloat(e.target.value)})} />
+                                    <button onClick={() => { if(!newHarvest.quantityKg) return; if(isCustomHarvestHoneyType) Storage.saveHoneyTypes([...honeyTypes, newHarvest.honeyType]); Storage.harvests.add({...newHarvest, id: Storage.generateId(), batchId: `VRAC-${new Date().getFullYear()}-${Math.floor(Math.random()*1000)}`}); setNewHarvest({...newHarvest, quantityKg: 0}); setIsCustomHarvestHoneyType(false); refreshData(); }} className="bg-amber-500 text-white px-3 h-11 rounded-lg font-bold">Enregistrer</button>
+                                </div>
+                                <div className="space-y-2">{harvests.map(h => (<div key={h.id} className="flex justify-between p-3 border-b"><div><span className="font-bold text-amber-800">{h.honeyType}</span> ({h.quantityKg} kg) <div className="text-xs text-gray-400">{h.batchId}</div></div><button onClick={() => { Storage.harvests.delete(h.id); refreshData(); }} className="text-red-400"><Trash2 size={16}/></button></div>))}</div>
+                            </div>
+                        )}
+
+                        {activeTab === 'PACKAGING' && (
+                             <div>
+                                <h2 className="text-xl font-bold text-gray-800 mb-2">Conditionnement</h2>
+                                <div className="bg-amber-50 p-6 rounded-xl border border-amber-100 grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="space-y-4">
+                                        <h3 className="font-bold text-amber-800 border-b pb-2">Lot & Traçabilité</h3>
+                                        <div><label className="text-xs text-gray-500">Miel</label><select className="w-full border px-3 h-11 rounded-lg bg-white" value={newPackage.honeyType} onChange={e=>setNewPackage({...newPackage, honeyType: e.target.value})}><option value="">Choisir...</option>{honeyTypes.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+                                        <div><label className="text-xs text-gray-500">Lot</label><input className="w-full border-2 border-amber-300 px-3 h-11 rounded-lg bg-white font-mono" value={newPackage.finalBatchNumber} onChange={e=>setNewPackage({...newPackage, finalBatchNumber: e.target.value})}/></div>
+                                        <div className="flex gap-2"><input type="number" placeholder="Qté" className="flex-1 border px-3 h-11 rounded-lg bg-white" value={newPackage.quantityPots} onChange={e=>setNewPackage({...newPackage, quantityPots: parseFloat(e.target.value)})}/>
+                                            <select className="flex-1 border px-3 h-11 rounded-lg bg-white" value={newPackage.potSize} onChange={e=>setNewPackage({...newPackage, potSize: e.target.value})}>{STANDARD_SIZES.map(s=><option key={s} value={s}>{s}</option>)}</select>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-4">
+                                        <h3 className="font-bold text-gray-700 border-b pb-2">Info Caisse</h3>
+                                        <div><label className="text-xs text-gray-500">Nom Produit</label><input className="w-full border px-3 h-11 rounded-lg bg-white" value={packagingProductInfo.name} onChange={e=>setPackagingProductInfo({...packagingProductInfo, name: e.target.value})}/></div>
+                                        <div><label className="text-xs text-gray-500">Prix (€)</label><input type="number" className="w-full border px-3 h-11 rounded-lg bg-white" value={packagingProductInfo.price} onChange={e=>setPackagingProductInfo({...packagingProductInfo, price: parseFloat(e.target.value)})}/></div>
+                                        <button onClick={handlePackagingCreation} className="w-full bg-amber-600 text-white p-3 rounded-lg font-bold mt-4"><Save size={20}/> Créer Lot</button>
+                                    </div>
+                                </div>
+                                <div className="mt-6 space-y-2">{packagings.map(p=><div key={p.id} className="p-3 border-b flex justify-between"><div><span className="font-bold">{p.quantityPots} x {p.potSize}</span> Lot: {p.finalBatchNumber}</div><button onClick={()=>{Storage.packaging.delete(p.id);refreshData()}}><Trash2 size={16} className="text-red-400"/></button></div>)}</div>
+                             </div>
+                        )}
+
+                        {activeTab === 'PRODUCTS' && (
+                             <div>
+                                 <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><Store/> Catalogue</h2>
+                                 {editingProduct && (
+                                     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+                                         <div className="bg-white rounded-xl p-6 w-full max-w-sm space-y-4">
+                                             <h3>Modifier {editingProduct.name}</h3>
+                                             <input type="number" className="w-full border p-2 rounded" value={editingProduct.price} onChange={e=>setEditingProduct({...editingProduct, price: parseFloat(e.target.value)})}/>
+                                             <div className="flex gap-2"><button onClick={()=>setEditingProduct(null)} className="flex-1 bg-gray-200 p-2 rounded">Annuler</button><button onClick={()=>{Storage.products.update(editingProduct);setEditingProduct(null);refreshData()}} className="flex-1 bg-blue-600 text-white p-2 rounded">Sauver</button></div>
+                                         </div>
+                                     </div>
+                                 )}
+                                 <div className="space-y-6">{sortedYears.map(year => (
+                                     <div key={year}><h3 className="border-b mb-3 font-bold text-gray-500">{year}</h3>
+                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{productsByYear[year].map(p=>(
+                                         <div key={p.id} className="bg-white border rounded-xl p-3 flex gap-3 shadow-sm">
+                                             <div className="w-16 h-16 bg-gray-100 rounded flex items-center justify-center"><Store size={24} className="text-gray-300"/></div>
+                                             <div className="flex-grow"><div className="font-bold">{p.name}</div><div className="text-sm">{p.potSize} - {p.price}€</div></div>
+                                             <div className="flex flex-col gap-1"><button onClick={()=>setEditingProduct(p)} className="p-1 bg-gray-100 rounded"><Edit2 size={16}/></button><button onClick={()=>{Storage.products.delete(p.id);refreshData()}} className="p-1 bg-gray-100 rounded text-red-400"><Trash2 size={16}/></button></div>
+                                         </div>
+                                     ))}</div></div>
+                                 ))}</div>
+                             </div>
+                        )}
+
+                        {activeTab === 'POS' && (
+                            <div className="flex flex-col md:flex-row gap-6 h-full relative">
+                                <button onClick={()=>setIsMobileCartOpen(true)} className="md:hidden fixed bottom-24 right-4 bg-amber-600 text-white p-4 rounded-full shadow-2xl z-30 flex items-center gap-2"><ShoppingCart size={24}/><span className="font-bold bg-white text-amber-600 rounded-full w-6 h-6 flex items-center justify-center text-xs">{cart.length}</span></button>
+                                {isMobileCartOpen && <div className="fixed inset-0 bg-black/50 z-30 md:hidden" onClick={()=>setIsMobileCartOpen(false)}/>}
+                                <div className="flex-grow md:w-2/3">
+                                    <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><ShoppingCart/> Caisse</h2>
+                                    <div className="space-y-8 pb-20">{sortedYears.map(year=>(
+                                        <div key={year}><h3 className="font-bold text-gray-400 text-sm mb-3 border-b">{year}</h3>
+                                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">{productsByYear[year].map(p=>{
+                                            const stock = getProductStock(p);
+                                            return (
+                                                <button key={p.id} disabled={stock<=0} onClick={()=>addToCart(p)} className={`flex flex-col items-center p-3 rounded-xl border text-left ${stock>0?'bg-white hover:shadow-md':'bg-gray-50 opacity-60'}`}>
+                                                    <div className="w-full aspect-square bg-gray-100 rounded-lg mb-2 flex items-center justify-center text-amber-200"><Store size={32}/></div>
+                                                    <div className="w-full"><div className="font-bold text-sm truncate">{p.name}</div><div className="flex justify-between mt-1"><span className="text-xs bg-gray-100 px-1 rounded">{p.potSize}</span><span className="font-bold text-amber-600">{p.price}€</span></div></div>
+                                                </button>
+                                            )
+                                        })}</div></div>
+                                    ))}</div>
+                                </div>
+                                <div className={`md:w-1/3 bg-white shadow-xl border-l md:border-l-0 md:rounded-xl md:border md:sticky md:top-4 flex flex-col h-[calc(100vh-100px)] fixed right-0 top-0 bottom-0 w-80 z-40 transform transition-transform duration-300 ${isMobileCartOpen?'translate-x-0':'translate-x-full'} md:translate-x-0`}>
+                                    <div className="p-4 bg-gray-50 border-b flex justify-between items-center"><h3 className="font-bold">Panier</h3><button onClick={()=>setIsMobileCartOpen(false)} className="md:hidden"><X/></button></div>
+                                    <div className="p-4 border-b bg-blue-50/50 space-y-3">
+                                        <div><label className="text-xs font-bold text-blue-800 uppercase flex gap-1"><Calendar size={12}/> Date</label><input type="date" className="w-full border p-2 rounded bg-white" value={saleDate} onChange={e=>setSaleDate(e.target.value)}/></div>
+                                        <div>
+                                            <div className={`text-xs font-bold uppercase mb-1 flex gap-1 ${posError?'text-red-600':'text-blue-800'}`}><Users size={12}/> Sélection ou création de clients</div>
+                                            <div className="relative z-20">
+                                                <div className={`flex items-center bg-white border rounded-lg p-2 cursor-pointer ${posError?'border-red-500':''}`} onClick={()=>setShowClientResults(!showClientResults)}>
+                                                    <Search size={16} className="text-blue-300 mr-2"/>
+                                                    {posSelectedClientId ? <div className="flex-grow font-bold text-blue-900 text-sm truncate">{clients.find(c=>c.id===posSelectedClientId)?.name}</div> : <input type="text" placeholder="Nom..." className="flex-grow outline-none bg-transparent text-sm w-full" value={clientSearchTerm} onChange={e=>{setClientSearchTerm(e.target.value);setPosSelectedClientId('');setShowClientResults(true);setPosError(false)}} onClick={e=>e.stopPropagation()}/>}
+                                                    {posSelectedClientId && <button onClick={e=>{e.stopPropagation();setPosSelectedClientId('');setClientSearchTerm('')}}><X size={16}/></button>}
+                                                </div>
+                                                {showClientResults && clientSearchTerm && !posSelectedClientId && clients.filter(c=>c.name.toLowerCase().includes(clientSearchTerm.toLowerCase())).length>0 && (
+                                                    <div className="absolute top-full left-0 w-full bg-white shadow-xl rounded-lg mt-1 border max-h-48 overflow-y-auto z-50">
+                                                        {clients.filter(c=>c.name.toLowerCase().includes(clientSearchTerm.toLowerCase())).map(c=>(
+                                                            <div key={c.id} className="p-2 hover:bg-blue-50 cursor-pointer text-sm border-b" onClick={()=>{setPosSelectedClientId(c.id);setClientSearchTerm('');setShowClientResults(false);setPosClientLocation('');setPosError(false)}}>
+                                                                <div className="font-bold">{c.name}</div><div className="text-xs text-gray-500">{c.address}</div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            {!posSelectedClientId && (
+                                                <div className="mt-2">
+                                                    <div className="flex items-center gap-2 mb-1"><div className="h-px bg-blue-200 flex-grow"></div><span className="text-[10px] text-blue-400 font-bold uppercase">Adresse / Entreprise</span><div className="h-px bg-blue-200 flex-grow"></div></div>
+                                                    <div className={`flex items-center bg-white border rounded-lg p-2 ${posError && !posClientLocation && !clientSearchTerm ? 'border-red-500' : 'border-blue-200'}`}>
+                                                        <MapPin size={16} className="text-blue-300 mr-2"/>
+                                                        <input type="text" placeholder="Adresse..." className="flex-grow bg-transparent text-sm outline-none w-full" value={posClientLocation} onChange={e=>{setPosClientLocation(e.target.value);setPosError(false)}}/>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div className="flex-grow overflow-y-auto p-4 space-y-3">{cart.map((item,i)=>(
+                                        <div key={i} className="flex justify-between items-center bg-white border p-2 rounded-lg">
+                                            <div><div className="font-bold text-sm">{item.product.name}</div><div className="text-xs text-gray-500">{item.product.potSize} x {item.quantity}</div></div>
+                                            <div className="flex items-center gap-3"><div className="font-mono font-bold">{(item.product.price*item.quantity).toFixed(2)}€</div><button onClick={()=>setCart(prev=>prev.filter(x=>x.product.id!==item.product.id))} className="text-red-300 hover:text-red-500"><Trash2 size={16}/></button></div>
+                                        </div>
+                                    ))}</div>
+                                    <div className="p-4 bg-gray-50 border-t space-y-4">
+                                        <div className="flex justify-between text-xl font-bold"><span>Total</span><span>{cartTotal.toFixed(2)} €</span></div>
+                                        <div className="grid grid-cols-3 gap-2">{['ESPECES','CB','CHEQUE','VIREMENT','DON','AUTRE'].map(m=><button key={m} onClick={()=>setPosPaymentMethod(m)} className={`text-xs py-2 rounded border font-medium ${posPaymentMethod===m?'bg-gray-800 text-white':'bg-white'}`}>{m}</button>)}</div>
+                                        <button onClick={handleCheckout} disabled={cart.length===0} className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg flex justify-center items-center gap-2"><Check size={20}/> Encaisser</button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'REVENUE' && (
+                             <div>
+                                 <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><BookOpenText/> Livre de Recettes</h2>
+                                 <div className="bg-white rounded-xl border overflow-hidden">
+                                     <table className="w-full text-sm text-left"><thead className="text-xs text-gray-700 uppercase bg-gray-100"><tr><SortableHeader label="Date"/><SortableHeader label="Client"/><SortableHeader label="Total" sortKey="total"/></tr></thead></table>
+                                     <div className="divide-y">{groupedSales.map(g=>(
+                                         <div key={g.id} className="bg-white">
+                                             <div onClick={()=>setExpandedGroups(p=>p.includes(g.id)?p.filter(x=>x!==g.id):[...p,g.id])} className="flex items-center py-3 px-4 hover:bg-gray-50 cursor-pointer">
+                                                 <div className="w-8 text-gray-400">{expandedGroups.includes(g.id)?<ChevronDown size={18}/>:<ChevronRight size={18}/>}</div>
+                                                 <div className="w-32 text-gray-700">{new Date(g.date).toLocaleDateString()}</div>
+                                                 <div className="flex-grow font-bold">{g.buyerName}</div>
+                                                 <div className="font-bold">{g.totalPrice.toFixed(2)} €</div>
+                                             </div>
+                                             {expandedGroups.includes(g.id) && (
+                                                 <div className="bg-gray-50 px-12 py-2 border-t"><table className="w-full text-sm"><tbody>{g.items.map(s=>(
+                                                     <tr key={s.id}><td className="py-1">{s.productName || s.finalBatchNumber}</td><td className="py-1">{s.quantitySold} x {s.format}</td><td className="py-1 text-right">{s.totalPrice.toFixed(2)} €</td><td className="text-right"><button onClick={()=>Storage.sales.delete(s.id)||refreshData()}><Trash2 size={14}/></button></td></tr>
+                                                 ))}</tbody></table></div>
+                                             )}
+                                         </div>
+                                     ))}</div>
+                                 </div>
+                             </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- CLIENT MANAGER ---
+        const ClientManager = () => {
+            const [clients, setClients] = useState([]);
+            const [sales, setSales] = useState([]);
+            const [formData, setFormData] = useState({ name: '', phone: '', email: '', address: '' });
+            const [editingId, setEditingId] = useState(null);
+            const [searchTerm, setSearchTerm] = useState('');
+
+            useEffect(() => { setClients(Storage.clients.getAll()); setSales(Storage.sales.getAll()); }, []);
+            
+            const handleSave = () => {
+                if(!formData.name) return;
+                if(editingId) Storage.clients.update({...formData, id: editingId});
+                else Storage.clients.add({...formData, id: Storage.generateId()});
+                setFormData({ name: '', phone: '', email: '', address: '' }); setEditingId(null);
+                setClients(Storage.clients.getAll());
+            };
+
+            const sortedClients = clients.map(c => ({...c, totalSpent: sales.filter(s=>s.clientId===c.id || s.buyerName===c.name).reduce((sum,s)=>sum+(s.totalPrice||0),0)})).sort((a,b)=>b.totalSpent-a.totalSpent).filter(c=>c.name.toLowerCase().includes(searchTerm.toLowerCase()));
+
+            return (
+                <div className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div className="bg-white p-6 rounded-xl shadow-sm border md:col-span-1 h-fit">
+                            <h3 className="font-bold mb-4">{editingId?"Modifier":"Nouveau"} Client</h3>
+                            <div className="space-y-3">
+                                <input type="text" placeholder="Nom *" className="w-full border p-2 rounded" value={formData.name} onChange={e=>setFormData({...formData, name: e.target.value})}/>
+                                <input type="text" placeholder="Tél" className="w-full border p-2 rounded" value={formData.phone} onChange={e=>setFormData({...formData, phone: e.target.value})}/>
+                                <input type="text" placeholder="Email" className="w-full border p-2 rounded" value={formData.email} onChange={e=>setFormData({...formData, email: e.target.value})}/>
+                                <input type="text" placeholder="Adresse" className="w-full border p-2 rounded" value={formData.address} onChange={e=>setFormData({...formData, address: e.target.value})}/>
+                                <div className="flex gap-2"><button onClick={handleSave} className="flex-1 bg-blue-600 text-white py-2 rounded">Sauver</button>{editingId && <button onClick={()=>{setEditingId(null);setFormData({name:'',phone:'',email:'',address:''})}} className="flex-1 bg-gray-200 py-2 rounded">Annuler</button>}</div>
+                            </div>
+                        </div>
+                        <div className="bg-white p-6 rounded-xl shadow-sm border md:col-span-2">
+                             <div className="flex justify-between mb-4"><h3 className="font-bold">Clients</h3><input type="text" placeholder="Rechercher..." className="border rounded px-2 py-1" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/></div>
+                             <div className="space-y-3 max-h-[600px] overflow-y-auto">{sortedClients.map((c,i)=>(
+                                 <div key={c.id} className="flex justify-between items-center p-4 border rounded hover:bg-gray-50">
+                                     <div className="flex gap-3 items-center"><div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ${i<3?'bg-yellow-500':'bg-gray-400'}`}>{i+1}</div><div><div className="font-bold">{c.name}</div><div className="text-xs text-gray-500">{c.phone} {c.email}</div></div></div>
+                                     <div className="text-right"><div className="font-bold text-blue-700">{c.totalSpent.toFixed(2)} €</div><div className="flex gap-1 justify-end"><button onClick={()=>{setEditingId(c.id);setFormData(c)}}><Edit2 size={16} className="text-blue-400"/></button><button onClick={()=>Storage.clients.delete(c.id)||setClients(Storage.clients.getAll())}><Trash2 size={16} className="text-gray-300"/></button></div></div>
+                                 </div>
+                             ))}</div>
+                        </div>
+                    </div>
+                </div>
+            )
+        };
+
+        // --- ASSISTANT ---
+        const Assistant = () => {
+            const [q, setQ] = useState('');
+            const [a, setA] = useState('');
+            const [loading, setLoading] = useState(false);
+            const handleAsk = async (e) => {
+                e.preventDefault(); if(!q.trim()) return;
+                setLoading(true); setA('');
+                const res = await askBeekeepingAdvisor(q);
+                setA(res); setLoading(false);
+            };
+            return (
+                <div className="flex flex-col h-[500px]">
+                    <div className="bg-blue-600 text-white p-4 rounded-t-xl"><h2 className="font-bold flex gap-2"><BookOpen/> Assistant</h2></div>
+                    <div className="bg-white p-4 flex-grow overflow-y-auto border-x border-b rounded-b-xl flex flex-col">
+                        <div className="flex-grow bg-gray-50 rounded p-4 mb-4 whitespace-pre-wrap">{a || (loading ? "Recherche..." : "Posez une question sur la réglementation...")}</div>
+                        <form onSubmit={handleAsk} className="flex gap-2"><input className="flex-grow border p-2 rounded" value={q} onChange={e=>setQ(e.target.value)} placeholder="Question..." /><button type="submit" className="bg-blue-600 text-white p-2 rounded"><Send size={20}/></button></form>
+                    </div>
+                </div>
+            )
+        };
+
+        // --- EXPENSES ---
+        const Expenses = () => {
+             const [expenses, setExpenses] = useState([]);
+             const [newExpense, setNewExpense] = useState({ date: new Date().toISOString().split('T')[0], store: '', description: '', category: 'MATERIEL', amount: '' });
+             useEffect(() => setExpenses(Storage.expenses.getAll()), []);
+             const handleAdd = () => {
+                 if(!newExpense.amount) return;
+                 Storage.expenses.add({...newExpense, id: Storage.generateId(), amount: parseFloat(newExpense.amount)});
+                 setNewExpense({...newExpense, description: '', amount: ''});
+                 setExpenses(Storage.expenses.getAll());
+             };
+             return (
+                 <div className="space-y-6">
+                     <div className="bg-white p-6 rounded-xl border shadow-sm">
+                         <h3 className="font-bold mb-4 flex gap-2"><Wallet/> Dépenses</h3>
+                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                             <input type="date" className="border p-2 rounded" value={newExpense.date} onChange={e=>setNewExpense({...newExpense, date: e.target.value})}/>
+                             <input type="text" placeholder="Magasin" className="border p-2 rounded" value={newExpense.store} onChange={e=>setNewExpense({...newExpense, store: e.target.value})}/>
+                             <input type="text" placeholder="Quoi ?" className="border p-2 rounded" value={newExpense.description} onChange={e=>setNewExpense({...newExpense, description: e.target.value})}/>
+                             <div className="flex gap-2"><input type="number" placeholder="€" className="border p-2 rounded w-24" value={newExpense.amount} onChange={e=>setNewExpense({...newExpense, amount: e.target.value})}/><button onClick={handleAdd} className="bg-red-600 text-white p-2 rounded flex-grow"><PlusCircle/></button></div>
+                         </div>
+                     </div>
+                     <div className="bg-white border rounded-xl overflow-hidden">
+                         {expenses.sort((a,b)=>new Date(b.date)-new Date(a.date)).map(e=>(
+                             <div key={e.id} className="flex justify-between p-4 border-b">
+                                 <div><div className="font-bold">{e.store}</div><div className="text-sm">{e.description}</div></div>
+                                 <div className="text-right"><div className="font-bold text-red-600">-{e.amount.toFixed(2)}€</div><button onClick={()=>{Storage.expenses.delete(e.id);setExpenses(Storage.expenses.getAll())}}><Trash2 size={16} className="text-gray-300"/></button></div>
+                             </div>
+                         ))}
+                     </div>
+                 </div>
+             )
+        };
+
+        // ------------------------------------------------------------------
+        // 7. MAIN APP COMPONENT
+        // ------------------------------------------------------------------
+        
+        const App = () => {
+            const [view, setView] = useState('DASHBOARD');
+            const [profile, setProfile] = useState(Storage.getProfile());
+            const [honeyTab, setHoneyTab] = useState('HARVEST');
+            
+            // Dashboard data
+            const [dash, setDash] = useState({ sales: 0, expenses: 0 });
+
+            useEffect(() => {
+                const sales = Storage.sales.getAll();
+                const expenses = Storage.expenses.getAll();
+                const year = new Date().getFullYear();
+                setDash({
+                    sales: sales.filter(s=>new Date(s.date).getFullYear()===year).reduce((sum,s)=>sum+(s.totalPrice||0),0),
+                    expenses: expenses.filter(e=>new Date(e.date).getFullYear()===year).reduce((sum,e)=>sum+e.amount,0)
+                });
+            }, [view]);
+
+            const NavItem = ({ id, label, icon: Icon }) => (
+                <button onClick={() => { setView(id); if(id==='HONEY') setHoneyTab('HARVEST'); }} className={`flex flex-col items-center justify-center p-2 w-full md:w-auto md:flex-row md:justify-start md:px-4 md:py-3 transition-all ${view === id ? 'text-honey-600 bg-honey-50 font-bold' : 'text-gray-500 hover:bg-gray-100'}`}>
+                    <Icon size={24} className="mb-1 md:mb-0 md:mr-3" /><span className="text-xs md:text-base">{label}</span>
+                </button>
+            );
+
+            const handleExport = () => {
+                const data = Storage.exportAllData();
+                const blob = new Blob([data], {type: 'application/json'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = `backup_${new Date().toISOString().split('T')[0]}.json`;
+                a.click();
+            };
+
+            const handleImport = (e) => {
+                const file = e.target.files[0];
+                if(!file) return;
+                const r = new FileReader();
+                r.onload = (ev) => { if(Storage.importAllData(ev.target.result)) window.location.reload(); else alert("Erreur fichier"); };
+                r.readAsText(file);
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col md:flex-row relative">
+                    <nav className="fixed bottom-0 left-0 w-full bg-white border-t border-gray-200 z-50 md:relative md:w-64 md:h-screen md:border-t-0 md:border-r md:flex md:flex-col p-2 shadow-lg md:shadow-none safe-area-bottom">
+                        <div className="hidden md:flex items-center gap-3 px-4 py-6 border-b mb-4">
+                            <div className="w-10 h-10 bg-honey-500 rounded-full flex items-center justify-center text-white font-bold">AG</div>
+                            <div><h1 className="font-bold text-gray-900">ApiGest</h1><p className="text-xs text-gray-500">Edition Mobile</p></div>
+                        </div>
+                        <div className="flex justify-around md:flex-col md:gap-2">
+                            <NavItem id="DASHBOARD" label="Accueil" icon={LayoutDashboard} />
+                            <NavItem id="BREEDING" label="Élevage" icon={HiveIcon} />
+                            <NavItem id="HONEY" label="Miellerie" icon={Droplets} />
+                            <NavItem id="EXPENSES" label="Dépenses" icon={Wallet} />
+                            <NavItem id="CLIENTS" label="Clients" icon={Users} />
+                            <NavItem id="ASSISTANT" label="Assistant" icon={BookOpen} />
+                            <NavItem id="SETTINGS" label="Réglages" icon={Settings} />
+                        </div>
+                    </nav>
+
+                    <main className="flex-1 pb-24 md:pb-8 p-4 md:p-8 overflow-y-auto h-screen bg-gray-50">
+                        <div className="max-w-5xl mx-auto">
+                            {view === 'DASHBOARD' && (
+                                <div className="space-y-6">
+                                    <header className="flex justify-between items-center">
+                                        <div><h1 className="text-2xl font-bold">{profile.companyName}</h1><p className="text-gray-500">Tableau de bord</p></div>
+                                        <button onClick={()=>{setView('HONEY');setHoneyTab('POS')}} className="w-12 h-12 bg-white rounded-full shadow flex items-center justify-center text-honey-500 hover:scale-105 transition"><ShoppingCart/></button>
+                                    </header>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                        <div className="bg-white p-6 rounded-xl shadow-sm border flex justify-between items-start"><div><p className="text-sm font-bold text-gray-500">Recettes</p><h3 className="text-3xl font-bold text-green-600">+{dash.sales.toFixed(0)} €</h3></div><TrendingUp className="text-green-500"/></div>
+                                        <div className="bg-white p-6 rounded-xl shadow-sm border flex justify-between items-start"><div><p className="text-sm font-bold text-gray-500">Dépenses</p><h3 className="text-3xl font-bold text-red-600">-{dash.expenses.toFixed(0)} €</h3></div><TrendingDown className="text-red-500"/></div>
+                                        <div className="bg-honey-500 text-white p-6 rounded-xl shadow-md"><div><p className="text-sm font-bold text-honey-100">Résultat</p><h3 className="text-3xl font-bold">{(dash.sales - dash.expenses).toFixed(0)} €</h3></div></div>
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div className="bg-white p-6 rounded-xl shadow-sm border space-y-4">
+                                            <h3 className="font-bold flex gap-2"><Save/> Données</h3>
+                                            <button onClick={handleExport} className="w-full flex items-center justify-center gap-2 bg-blue-100 text-blue-800 p-3 rounded-lg"><Download/> Sauvegarder (JSON)</button>
+                                            <label className="w-full flex items-center justify-center gap-2 bg-gray-100 text-gray-800 p-3 rounded-lg cursor-pointer"><Upload/> Restaurer <input type="file" onChange={handleImport} className="hidden"/></label>
+                                        </div>
+                                        <div className="bg-white p-6 rounded-xl shadow-sm border space-y-4">
+                                            <h3 className="font-bold flex gap-2"><FileText/> Rapports PDF</h3>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <button onClick={()=>PDFService.generateBreedingRegisterPDF('2024-01-01', new Date().toISOString().split('T')[0])} className="bg-red-50 text-red-700 p-2 rounded text-xs font-bold border border-red-200">Registre Élevage</button>
+                                                <button onClick={()=>PDFService.generateHoneyTraceabilityPDF('2024-01-01', new Date().toISOString().split('T')[0])} className="bg-amber-50 text-amber-700 p-2 rounded text-xs font-bold border border-amber-200">Miellerie</button>
+                                                <button onClick={()=>PDFService.generateSalesPDF('2024-01-01', new Date().toISOString().split('T')[0])} className="bg-green-50 text-green-700 p-2 rounded text-xs font-bold border border-green-200">Livre Recettes</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {view === 'BREEDING' && <BreedingRegister />}
+                            {view === 'HONEY' && <HoneyTraceability initialTab={honeyTab} />}
+                            {view === 'EXPENSES' && <Expenses />}
+                            {view === 'CLIENTS' && <ClientManager />}
+                            {view === 'ASSISTANT' && <Assistant />}
+                            {view === 'SETTINGS' && (
+                                <div className="bg-white p-6 rounded-xl border">
+                                    <h2 className="text-xl font-bold mb-4 flex gap-2"><Settings/> Paramètres</h2>
+                                    <div className="space-y-4">
+                                        <input type="text" placeholder="Nom Entreprise" className="w-full border p-2 rounded" value={profile.companyName} onChange={e=>{const p={...profile, companyName:e.target.value}; setProfile(p); Storage.saveProfile(p);}} />
+                                        <input type="text" placeholder="NAPI" className="w-full border p-2 rounded" value={profile.napi} onChange={e=>{const p={...profile, napi:e.target.value}; setProfile(p); Storage.saveProfile(p);}} />
+                                        <input type="text" placeholder="SIRET" className="w-full border p-2 rounded" value={profile.siret} onChange={e=>{const p={...profile, siret:e.target.value}; setProfile(p); Storage.saveProfile(p);}} />
+                                        <input type="text" placeholder="Adresse" className="w-full border p-2 rounded" value={profile.address} onChange={e=>{const p={...profile, address:e.target.value}; setProfile(p); Storage.saveProfile(p);}} />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
